@@ -7,7 +7,7 @@ name: deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, cloudflare]
   workflow_dispatch:
 
 concurrency:
@@ -39,12 +39,18 @@ jobs:
           fi
 
       - name: Release
+        env:
+          TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
           # Tag đang chạy (để rollback) lấy từ chính container hiện tại, không cần file trên server.
           PREV=$(docker inspect rank --format '{{.Config.Image}}' 2>/dev/null | sed 's/^rank://' || true)
 
           TAG="$GITHUB_SHA" $COMPOSE up -d --remove-orphans
+          # Cloudflare Tunnel (nếu đã đặt secret CLOUDFLARE_TUNNEL_TOKEN)
+          if [ -n "${TUNNEL_TOKEN:-}" ]; then
+            TAG="$GITHUB_SHA" $COMPOSE --profile tunnel up -d cloudflared
+          fi
 
           for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)

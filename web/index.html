@@ -855,15 +855,21 @@ input.team.blank{border-style:dotted;border-color:var(--muted);background:transp
       return fetch(API_LOGIN,{
         method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw})
       }).then(function(res){
-        if(res.ok){setPw(pw);flushPending()}
+        if(res.ok){setPw(pw);discardAndReload()}
         else askLogin("Sai mật khẩu, thử lại");
       }).catch(function(){
         setStatus("Mất kết nối, không kiểm tra được mật khẩu","err");
       });
     });
   }
-  function flushPending(){
-    KINDS.forEach(function(kind){var s=sync[kind];if(s.dirty&&!s.busy&&!s.timer)flush(kind)});
+  // đăng nhập xong: bỏ các thay đổi tạm (chưa lưu) và hiển thị lại bản đã lưu trên máy chủ
+  function discardAndReload(){
+    KINDS.forEach(function(kind){
+      var s=sync[kind];
+      clearTimeout(s.timer);s.timer=null;s.dirty=false;
+    });
+    state.data={doi:mk(DEF_DOI),don:mk(DEF_DON)}; // chưa có bản lưu (404) thì về mặc định
+    loadAll().then(function(){resetSigs();render()});
   }
   $("#pwBtn").addEventListener("click",function(){askLogin()});
 
@@ -949,8 +955,8 @@ input.team.blank{border-style:dotted;border-color:var(--muted);background:transp
     var s=sync[kind];
     if(s.busy||!s.dirty)return; // đang gửi: sẽ gửi tiếp khi xong
     if(!getPw()){
-      setStatus("Cần mật khẩu để lưu, bấm \"Nhập mật khẩu\" ở trên","err");
-      return; // vẫn dirty: tự lưu lại khi đăng nhập xong
+      setStatus("Chưa lưu (mất khi F5). Nhập mật khẩu để sửa và lưu","err");
+      return; // chỉ là thay đổi tạm; đăng nhập xong sẽ bị bỏ và tải lại bản đã lưu
     }
     s.busy=true;
     var d=state.data[kind],ok=false;

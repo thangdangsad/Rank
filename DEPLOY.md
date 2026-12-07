@@ -103,3 +103,14 @@ docker start rank
 ```
 
 Rollback về commit cũ: **Actions → deploy → Run workflow** trên commit đó (hoặc revert rồi push). Workflow tự rollback khi health check lỗi.
+
+## Cloudflare Tunnel (public qua domain Cloudflare)
+
+Container `rank-cloudflared` (profile `tunnel`) tự kết nối ra Cloudflare, không cần mở cổng/Nginx.
+
+1. Cloudflare Zero Trust → **Networks → Tunnels → Create tunnel** (Cloudflared) → copy **token**.
+2. Tab **Public Hostname**: hostname `rank.domain.com`, Service `HTTP` → `rank:8080` (cùng network compose).
+3. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**: `CLOUDFLARE_TUNNEL_TOKEN` = token.
+4. Push `cloudflare` hoặc `main` (hoặc chạy tay workflow) → tunnel được bật cùng lúc deploy.
+
+Chưa có secret thì workflow chỉ deploy app như cũ. Vì mở ra internet, nên bảo vệ trang bằng **Cloudflare Access** (Zero Trust → Access → Applications) vì app không có mã chỉnh sửa.

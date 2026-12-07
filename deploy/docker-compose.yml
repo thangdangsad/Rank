@@ -19,6 +19,21 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Cloudflare Tunnel: server tự kết nối ra Cloudflare, không cần mở cổng.
+  # Chỉ chạy khi bật profile "tunnel" (workflow bật khi có secret CLOUDFLARE_TUNNEL_TOKEN).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: rank-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - rank
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   rank-data:
     name: rank-data              # tên cố định, không phụ thuộc tên project compose
