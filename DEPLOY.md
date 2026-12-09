@@ -114,3 +114,36 @@ Container `rank-cloudflared` (profile `tunnel`) tự kết nối ra Cloudflare, 
 4. Push `cloudflare` hoặc `main` (hoặc chạy tay workflow) → tunnel được bật cùng lúc deploy.
 
 Chưa có secret thì workflow chỉ deploy app như cũ. Vì mở ra internet, nên bảo vệ trang bằng **Cloudflare Access** (Zero Trust → Access → Applications) vì app không có mã chỉnh sửa.
+
+## Chạy local + sửa code, build lại không mất data
+
+Dữ liệu nằm ở **file SQLite**, tách khỏi code/binary, nên sửa code rồi chạy lại không ảnh hưởng data.
+
+**Chạy local** (data ở `./data/bracket.db`, cấu hình trong `.env`):
+
+```bash
+./run-local.sh                 # chạy app + gắn Cloudflare Tunnel; Ctrl+C để dừng
+# sửa code xong: Ctrl+C rồi chạy lại ./run-local.sh (go run tự build lại)
+```
+
+Chỉ build binary: `go build -o bracket .` rồi `DB_PATH=./data/bracket.db ./bracket`.
+
+**Chạy Docker** (data ở volume `rank-data`):
+
+```bash
+docker build -t rank:latest .
+docker compose -p rank -f deploy/docker-compose.yml up -d     # tạo lại container, volume giữ nguyên
+```
+
+Quy tắc giữ data:
+
+- **Không** xóa `data/` (local) hoặc volume `rank-data` (Docker).
+- **Không** dùng `docker compose down -v` hoặc `docker volume rm rank-data` (`-v` xóa volume). `down` thường thì an toàn.
+- Đừng đổi `DB_PATH` giữa các lần chạy, nếu không app sẽ tạo DB trống mới.
+
+Sao lưu trước khi sửa lớn:
+
+```bash
+cp data/bracket.db data/bracket.$(date +%F-%H%M).db.bak      # local (dừng app trước cho chắc)
+docker exec rank /bracket backup                              # Docker, giữ 10 bản trong volume
+```
