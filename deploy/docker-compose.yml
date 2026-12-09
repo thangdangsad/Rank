@@ -1,5 +1,4 @@
-# Workflow chạy: TAG=<commit> docker compose -p rank -f deploy/docker-compose.yml up -d
-# Không có mã chỉnh sửa nên không cần file .env hay secret nào.
+# Chạy: TAG=<commit> docker compose -p rank -f deploy/docker-compose.yml up -d
 services:
   rank:
     image: rank:${TAG:-latest}
@@ -9,31 +8,13 @@ services:
       PORT: "8080"
       DB_PATH: /data/bracket.db
     ports:
-      # CV đã dùng 8080 nên Rank mở 8081. Trong LAN vào thẳng http://<ip>:8081; từ internet đi qua Nginx.
-      - "8081:8080"
+      # Cổng 10000 trên máy; Cloudflare Tunnel (cài sẵn trên máy) trỏ vào http://localhost:10000
+      - "10000:8080"
     volumes:
-      - rank-data:/data          # file SQLite, giữ qua các lần deploy
+      # Thư mục riêng trên máy (ngoài repo để checkout/clean không xóa). Đổi bằng biến RANK_DATA_DIR.
+      - ${RANK_DATA_DIR:-${HOME}/rank-data}:/data   # file SQLite, giữ qua các lần deploy
     read_only: true
     tmpfs:
       - /tmp                     # SQLite cần chỗ ghi tạm khi rootfs chỉ đọc
     security_opt:
       - no-new-privileges:true
-
-  # Cloudflare Tunnel: server tự kết nối ra Cloudflare, không cần mở cổng.
-  # Chỉ chạy khi bật profile "tunnel" (workflow bật khi có secret CLOUDFLARE_TUNNEL_TOKEN).
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    container_name: rank-cloudflared
-    profiles: ["tunnel"]
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
-    depends_on:
-      - rank
-    security_opt:
-      - no-new-privileges:true
-
-volumes:
-  rank-data:
-    name: rank-data              # tên cố định, không phụ thuộc tên project compose

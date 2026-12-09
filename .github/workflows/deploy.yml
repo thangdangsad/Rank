@@ -7,7 +7,7 @@ name: deploy
 
 on:
   push:
-    branches: [main, cloudflare]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +16,7 @@ concurrency:
 
 env:
   COMPOSE: docker compose -p rank -f deploy/docker-compose.yml
-  HEALTH_URL: http://127.0.0.1:8081/api/brackets/doi
+  HEALTH_URL: http://127.0.0.1:10000/api/brackets/doi
 
 jobs:
   deploy:
@@ -30,7 +30,7 @@ jobs:
         run: docker build -t "rank:$GITHUB_SHA" -t rank:latest .
 
       - name: Sao lưu SQLite trước khi thay bản mới
-        # VACUUM INTO trong container đang chạy -> /data/backups (volume rank-data), giữ 10 bản.
+        # VACUUM INTO trong container đang chạy -> /data/backups (thư mục ~/rank-data), giữ 10 bản.
         run: |
           if docker ps --format '{{.Names}}' | grep -qx rank; then
             docker exec rank /bracket backup
@@ -39,18 +39,12 @@ jobs:
           fi
 
       - name: Release
-        env:
-          TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
           # Tag đang chạy (để rollback) lấy từ chính container hiện tại, không cần file trên server.
           PREV=$(docker inspect rank --format '{{.Config.Image}}' 2>/dev/null | sed 's/^rank://' || true)
 
           TAG="$GITHUB_SHA" $COMPOSE up -d --remove-orphans
-          # Cloudflare Tunnel (nếu đã đặt secret CLOUDFLARE_TUNNEL_TOKEN)
-          if [ -n "${TUNNEL_TOKEN:-}" ]; then
-            TAG="$GITHUB_SHA" $COMPOSE --profile tunnel up -d cloudflared
-          fi
 
           for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
